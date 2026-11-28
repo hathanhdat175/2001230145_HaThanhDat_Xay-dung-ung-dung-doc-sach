@@ -36,6 +36,24 @@ class AuthService {
     }
   }
 
+  Future<String?> requestPasswordReset(String email) async {
+    try {
+      await _store.api.requestPasswordReset(email.trim());
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
+  Future<String?> resetPassword(String code, String newPassword) async {
+    try {
+      await _store.api.resetPassword(code.trim(), newPassword);
+      return null;
+    } on ApiException catch (e) {
+      return e.message;
+    }
+  }
+
   /// Đăng ký tài khoản Reader hoặc Publisher rồi đăng nhập luôn.
   Future<String?> register({
     required String name,

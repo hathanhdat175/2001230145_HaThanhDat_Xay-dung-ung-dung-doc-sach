@@ -64,6 +64,13 @@ class AdminService {
     await _refreshStats();
   }
 
+  Future<Book> updateBook(String bookId, BookDraft draft) async {
+    final Book updated = await _api.updateBook(bookId, draft);
+    _replaceBook(updated);
+    await _refreshStats();
+    return updated;
+  }
+
   Future<void> rejectBook(String bookId, String reason) async {
     _replaceBook(await _api.rejectBook(bookId, reason.trim()));
     await _refreshStats();

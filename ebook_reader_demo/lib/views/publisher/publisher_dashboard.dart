@@ -9,10 +9,11 @@ import '../reader/reader_shell.dart';
 
 /// Dashboard của Publisher: thống kê tổng quan các sách đã đăng.
 class PublisherDashboard extends StatelessWidget {
-  const PublisherDashboard({super.key, required this.onSeeAll});
+  const PublisherDashboard({super.key, required this.onSeeAll, required this.onUpload});
 
   /// Được gọi khi bấm "Xem tất cả" để chuyển sang tab Sách của tôi.
   final VoidCallback onSeeAll;
+  final VoidCallback onUpload;
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +154,13 @@ class PublisherDashboard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                onPressed: onUpload,
+                icon: const Icon(Icons.add_rounded),
+                label: const Text('Đăng sách'),
+              ),
+              const SizedBox(height: 20),
               SectionTitle(
                 'Sách đăng gần đây',
                 trailing: TextButton(onPressed: onSeeAll, child: const Text('Xem tất cả')),

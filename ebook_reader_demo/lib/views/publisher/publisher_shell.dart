@@ -44,6 +44,7 @@ class _PublisherShellState extends State<PublisherShell> {
           index: _index,
           children: <Widget>[
             PublisherDashboard(
+              onUpload: _openUpload,
               onSeeAll: () {
                 setState(() {
                   _index = 1;
@@ -54,14 +55,13 @@ class _PublisherShellState extends State<PublisherShell> {
             const ProfileScreen(),
           ],
         ),
-        // Nút nổi "Đăng sách" hiện ở 2 tab đầu.
-        floatingActionButton: _index == 2
-            ? null
-            : FloatingActionButton.extended(
+        floatingActionButton: _index == 1
+            ? FloatingActionButton.extended(
                 onPressed: _openUpload,
                 icon: const Icon(Icons.add),
                 label: const Text('Đăng sách'),
-              ),
+              )
+            : null,
         bottomNavigationBar: NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (int i) {

@@ -7,7 +7,9 @@ import '../../services/local/local_cache.dart';
 import '../../viewmodels/reader_viewmodel.dart';
 import '../../widgets/book_cover.dart';
 import '../../widgets/common.dart';
+import '../notifications_screen.dart';
 import 'book_detail_screen.dart';
+import 'downloads_screen.dart';
 import 'reading_screen.dart';
 
 /// Trang chủ của Reader: tìm kiếm, lọc thể loại, lưới sách 2 cột.
@@ -81,14 +83,41 @@ class _HomeScreenState extends State<HomeScreen> {
                               label: Text('Quay lại trang ${user?.role.label ?? ''}'.trim()),
                             ),
                           ),
-                        Text(
-                          'Xin chào, ${user == null ? 'bạn' : user.name}',
-                          style: const TextStyle(fontSize: 14, color: AppColors.muted),
+                        Row(
+                          children: <Widget>[
+                            const CircleAvatar(
+                              radius: 17,
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              child: Icon(Icons.auto_stories_outlined, size: 18),
+                            ),
+                            const SizedBox(width: 9),
+                            const Expanded(
+                              child: Text('BookHub', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                            ),
+                            IconButton(
+                              tooltip: 'Sách đã tải',
+                              icon: const Icon(Icons.download_for_offline_outlined),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(builder: (_) => const DownloadsScreen()),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Thông báo',
+                              icon: const NoticeBadgeIcon(icon: Icons.notifications_outlined),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 2),
+                        const SizedBox(height: 12),
+                        Text('Xin chào, ${user?.name ?? 'bạn'}',
+                            style: const TextStyle(fontSize: 14, color: AppColors.muted)),
                         const Text(
                           'Hôm nay đọc gì?',
-                          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppColors.ink),
+                          style: TextStyle(fontSize: 32, letterSpacing: -1, height: 1.15,
+                              fontWeight: FontWeight.w800, color: AppColors.ink),
                         ),
                         const SizedBox(height: 16),
                         TextField(
@@ -97,7 +126,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           onChanged: (String value) => vm.search(query: value),
                           onSubmitted: (String value) => vm.search(query: value, immediate: true),
                           decoration: fieldDecoration(
-                            'Tìm theo tên sách hoặc tác giả',
+                            'Tìm sách hoặc tác giả',
                             icon: Icons.search,
                             suffix: query.isEmpty
                                 ? null
@@ -123,6 +152,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
+                if (lastBook != null && query.isEmpty && categoryId == null)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+                      child: _ContinueCard(
+                        book: lastBook,
+                        page: vm.pageOf(lastBook.id),
+                        onTap: () => _continueReading(lastBook),
+                      ),
+                    ),
+                  ),
                 // Dải chip chọn thể loại (cuộn ngang)
                 SliverToBoxAdapter(
                   child: SizedBox(
@@ -152,17 +192,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                if (lastBook != null && query.isEmpty && categoryId == null)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                      child: _ContinueCard(
-                        book: lastBook,
-                        page: vm.pageOf(lastBook.id),
-                        onTap: () => _continueReading(lastBook),
-                      ),
-                    ),
-                  ),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
@@ -197,12 +226,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                     sliver: SliverGrid(
-                      // Lưới 2 cột theo yêu cầu chức năng của Reader
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
+                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 200,
                         mainAxisSpacing: 18,
-                        crossAxisSpacing: 16,
-                        childAspectRatio: 0.56,
+                        crossAxisSpacing: 14,
+                        childAspectRatio: 0.68,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (BuildContext context, int index) {
@@ -289,7 +317,7 @@ class _ContinueCard extends StatelessWidget {
 
     return Material(
       color: AppColors.primary,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(22),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -297,7 +325,7 @@ class _ContinueCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: <Widget>[
-              SizedBox(width: 52, child: BookCover(book: book, radius: 8)),
+              SizedBox(width: 58, child: BookCover(book: book, radius: 7)),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -338,7 +366,12 @@ class _ContinueCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              const Icon(Icons.play_circle_fill, color: AppColors.accent, size: 38),
+              const CircleAvatar(
+                radius: 19,
+                backgroundColor: AppColors.accent,
+                foregroundColor: AppColors.primaryDark,
+                child: Icon(Icons.arrow_forward_rounded, size: 20),
+              ),
             ],
           ),
         ),

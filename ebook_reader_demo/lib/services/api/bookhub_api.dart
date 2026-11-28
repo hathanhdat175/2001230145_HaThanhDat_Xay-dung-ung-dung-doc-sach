@@ -44,6 +44,10 @@ abstract class BookHubApi {
 
   // ----- Xác thực -----
   Future<AuthResult> login(String email, String password);
+
+  Future<void> requestPasswordReset(String email);
+
+  Future<void> resetPassword(String code, String newPassword);
   Future<AuthResult> register({
     required String name,
     required String email,

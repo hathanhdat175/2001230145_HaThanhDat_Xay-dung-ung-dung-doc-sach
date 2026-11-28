@@ -235,8 +235,14 @@ class _ReadingScreenState extends State<ReadingScreen> {
         },
       ),
       bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+          decoration: BoxDecoration(
+            color: fg.withAlpha(12),
+            border: Border.all(color: fg.withAlpha(36)),
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[

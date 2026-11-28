@@ -108,6 +108,17 @@ class RestBookHubApi implements BookHubApi {
       _post('/api/auth/login', _auth, data: <String, dynamic>{'email': email, 'password': password});
 
   @override
+  Future<void> requestPasswordReset(String email) =>
+      _post('/api/auth/forgot-password', (_) {}, data: <String, dynamic>{'email': email});
+
+  @override
+  Future<void> resetPassword(String code, String newPassword) => _post(
+        '/api/auth/reset-password',
+        (_) {},
+        data: <String, dynamic>{'code': code, 'newPassword': newPassword},
+      );
+
+  @override
   Future<AuthResult> register({
     required String name,
     required String email,

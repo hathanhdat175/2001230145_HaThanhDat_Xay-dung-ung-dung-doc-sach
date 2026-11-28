@@ -8,9 +8,11 @@ import 'package:syncfusion_flutter_pdf/pdf.dart';
 
 import '../../app_theme.dart';
 import '../../models/models.dart';
+import '../../viewmodels/admin_viewmodel.dart';
 import '../../viewmodels/publisher_viewmodel.dart';
 import '../../widgets/book_cover.dart';
 import '../../widgets/common.dart';
+import '../pdf_preview_screen.dart';
 
 /// Màn hình Đăng sách mới / Chỉnh sửa sách (khi truyền vào [book]).
 ///
@@ -18,9 +20,11 @@ import '../../widgets/common.dart';
 /// - Ảnh bìa chọn bằng gói image_picker (thư viện ảnh hoặc camera).
 /// - Hai file được gửi lên máy chủ dạng multipart/form-data (Multer lưu vào uploads/).
 class UploadBookScreen extends StatefulWidget {
-  const UploadBookScreen({super.key, this.book});
+  const UploadBookScreen({super.key, this.book}) : forReview = false;
+  const UploadBookScreen.review({super.key, required Book book}) : book = book, forReview = true;
 
   final Book? book;
+  final bool forReview;
 
   @override
   State<UploadBookScreen> createState() => _UploadBookScreenState();
@@ -41,6 +45,10 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
   /// Sách đang sửa có ảnh bìa trên máy chủ (chưa bị bỏ / thay).
   bool _keepServerCover = false;
   bool _sending = false;
+  bool _pickingPdf = false;
+  String? _pdfError;
+  static const int _maxPdfBytes = 100 * 1024 * 1024;
+  static const String _pdfTooLarge = 'File PDF quá lớn (tối đa 100 MB). Hãy chọn file khác.';
 
   bool get _isEdit => widget.book != null;
 
@@ -71,45 +79,56 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
 
   /// Chọn file PDF bằng file_picker và đếm số trang bằng syncfusion_flutter_pdf.
   Future<void> _pickPdf() async {
-    final PlatformFile? file;
+    if (_pickingPdf || _sending) return;
+    setState(() => _pickingPdf = true);
     try {
-      file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: <String>['pdf']);
+      final PlatformFile? picked =
+          await FilePicker.pickFile(type: FileType.custom, allowedExtensions: <String>['pdf']);
+      if (picked == null || !mounted) return;
+      final int length = await picked.xFile.length();
+      if (!mounted) return;
+      if (length > _maxPdfBytes) {
+        setState(() => _pdfError = _pdfTooLarge);
+        return;
+      }
+      final Uint8List bytes = await picked.xFile.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _maxPdfBytes) {
+        setState(() => _pdfError = _pdfTooLarge);
+        return;
+      }
+      final int? pages = _previewPageCount(bytes);
+      setState(() {
+        _pdf = UploadFile(name: picked.name, bytes: bytes);
+        _pdfName = picked.name;
+        _pagesCtrl.text = pages == null ? '' : pages.toString();
+        _pdfError = null;
+      });
     } on PlatformException catch (e) {
       if (mounted) {
-        showSnack(context, 'Không mở được trình chọn file: ${e.message ?? e.code}');
+        setState(() => _pdfError = 'Không đọc được tệp: ${e.message ?? e.code}. Hãy thử chọn từ Download.');
       }
-      return;
-    }
-    if (file == null) {
-      return; // Người dùng bấm Hủy.
-    }
-    final PlatformFile picked = file;
-    final Uint8List bytes = await picked.xFile.readAsBytes();
-    if (bytes.length > 50 * 1024 * 1024) {
-      if (mounted) {
-        showSnack(context, 'File PDF quá lớn (tối đa 50 MB)');
-      }
-      return;
-    }
-    int? pages;
-    try {
-      final PdfDocument doc = PdfDocument(inputBytes: bytes);
-      pages = doc.pages.count;
-      doc.dispose();
     } catch (_) {
       if (mounted) {
-        showSnack(context, 'File PDF bị lỗi hoặc không đọc được');
+        setState(() => _pdfError = 'Không đọc được PDF. Hãy tải tệp đầy đủ về máy rồi chọn lại từ Download.');
       }
-      return;
+    } finally {
+      if (mounted) setState(() => _pickingPdf = false);
     }
-    if (!mounted) {
-      return;
+  }
+
+  int? _previewPageCount(Uint8List bytes) {
+    PdfDocument? doc;
+    try {
+      doc = PdfDocument(inputBytes: bytes);
+      final int pages = doc.pages.count;
+      return pages > 0 ? pages : null;
+    } catch (_) {
+      // Máy chủ thử đọc lại PDF và quyết định số trang trước khi lưu.
+      return null;
+    } finally {
+      doc?.dispose();
     }
-    setState(() {
-      _pdf = UploadFile(name: picked.name, bytes: bytes);
-      _pdfName = picked.name;
-      _pagesCtrl.text = pages.toString();
-    });
   }
 
   /// Camera chỉ có trên điện thoại; trên web/máy tính chỉ chọn từ thư viện ảnh.
@@ -187,7 +206,7 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
   }
 
   Future<void> _submit() async {
-    if (_sending) {
+    if (_sending || _pickingPdf || _pdfError != null) {
       return;
     }
     final FormState? form = _formKey.currentState;
@@ -210,7 +229,7 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
       author: _authorCtrl.text.trim(),
       description: _descCtrl.text.trim(),
       categoryId: categoryId,
-      totalPages: int.tryParse(_pagesCtrl.text.trim()) ?? 1,
+      totalPages: int.tryParse(_pagesCtrl.text) ?? 0,
       pdf: _pdf,
       cover: coverBytes == null ? null : UploadFile(name: _coverName ?? 'cover.jpg', bytes: coverBytes),
       removeCover: book != null && book.coverUrl != null && !_keepServerCover && coverBytes == null,
@@ -219,12 +238,15 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
     setState(() {
       _sending = true;
     });
-    final PublisherViewModel vm = context.read<PublisherViewModel>();
     final NavigatorState nav = Navigator.of(context);
     // Lỗi mạng hoặc lỗi dữ liệu: giữ nguyên form để người dùng gửi lại.
     final bool ok = await runAction(
       context,
-      () => book == null ? vm.addBook(draft) : vm.updateBook(book.id, draft),
+      () {
+        if (widget.forReview) return context.read<AdminViewModel>().updateBook(book!.id, draft);
+        final publisher = context.read<PublisherViewModel>();
+        return book == null ? publisher.addBook(draft) : publisher.updateBook(book.id, draft);
+      },
       success: book == null ? 'Đã gửi sách, vui lòng chờ Admin duyệt' : 'Đã cập nhật, sách được gửi duyệt lại',
     );
     if (!mounted) {
@@ -247,6 +269,9 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final categories = widget.forReview
+        ? context.watch<AdminViewModel>().categories
+        : context.watch<PublisherViewModel>().categories;
     return Scaffold(
       appBar: buildAppBar(_isEdit ? 'Chỉnh sửa sách' : 'Đăng sách mới'),
       body: Form(
@@ -261,7 +286,7 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
                 Expanded(
                   child: _FilePickerBox(
                     icon: Icons.picture_as_pdf_outlined,
-                    label: 'File PDF',
+                    label: _pickingPdf ? 'Đang đọc PDF…' : 'File PDF',
                     fileName: _pdfName,
                     onTap: _pickPdf,
                   ),
@@ -281,6 +306,31 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
                 ),
               ],
             ),
+            if (_pdfError case final String error)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(error, style: const TextStyle(color: AppColors.danger)),
+              ),
+            if (_pdf != null || widget.book != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _pickingPdf || _sending || _pdfError != null
+                      ? null
+                      : () {
+                          final pdf = _pdf;
+                          Navigator.of(context).push<void>(
+                            MaterialPageRoute<void>(
+                              builder: (_) => pdf == null
+                                  ? PdfPreviewScreen(book: widget.book!)
+                                  : PdfPreviewScreen.local(title: pdf.name, bytes: pdf.bytes),
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: Text(_pdf == null ? 'Xem PDF hiện tại' : 'Xem PDF vừa chọn'),
+                ),
+              ),
             const SizedBox(height: 24),
             const SectionTitle('Thông tin sách'),
             const SizedBox(height: 10),
@@ -300,24 +350,13 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
             const SizedBox(height: 14),
             TextFormField(
               controller: _pagesCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: <TextInputFormatter>[FilteringTextInputFormatter.digitsOnly],
-              textInputAction: TextInputAction.next,
-              readOnly: _pdf != null || _isEdit,
+              readOnly: true,
               decoration: fieldDecoration(
-                _pdf != null || _isEdit ? 'Số trang (đếm tự động từ file PDF)' : 'Số trang',
+                'Số trang (đếm tự động từ PDF)',
                 icon: Icons.description_outlined,
+              ).copyWith(
+                helperText: _pdf != null && _pagesCtrl.text.isEmpty ? 'Máy chủ sẽ đếm số trang khi gửi duyệt.' : null,
               ),
-              validator: (String? value) {
-                final int? pages = int.tryParse((value ?? '').trim());
-                if (pages == null || pages < 1) {
-                  return 'Số trang phải là số nguyên lớn hơn 0';
-                }
-                if (pages > 5000) {
-                  return 'Số trang tối đa là 5000';
-                }
-                return null;
-              },
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -334,7 +373,7 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
               spacing: 8,
               runSpacing: 4,
               children: <Widget>[
-                for (final BookCategory c in context.watch<PublisherViewModel>().categories)
+                for (final BookCategory c in categories)
                   ChoiceChip(
                     label: Text(c.name),
                     selected: _categoryId == c.id,
@@ -350,7 +389,7 @@ class _UploadBookScreenState extends State<UploadBookScreen> {
             SizedBox(
               height: 52,
               child: FilledButton.icon(
-                onPressed: _sending ? null : _submit,
+                onPressed: _sending || _pickingPdf || _pdfError != null ? null : _submit,
                 icon: _sending
                     ? const SizedBox(
                         width: 20,

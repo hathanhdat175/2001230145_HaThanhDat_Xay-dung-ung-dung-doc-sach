@@ -29,6 +29,10 @@ class AuthViewModel extends BaseViewModel {
   /// Trả về `null` nếu thành công, ngược lại trả về thông báo lỗi.
   Future<String?> login(String email, String password) => _busy(() => _auth.login(email, password));
 
+  Future<String?> requestPasswordReset(String email) => _busy(() => _auth.requestPasswordReset(email));
+
+  Future<String?> resetPassword(String code, String newPassword) => _busy(() => _auth.resetPassword(code, newPassword));
+
   Future<String?> register({
     required String name,
     required String email,

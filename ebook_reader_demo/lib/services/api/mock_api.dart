@@ -123,6 +123,16 @@ class MockBookHubApi implements BookHubApi {
   static const Duration loginLockDuration = Duration(minutes: 15);
 
   @override
+  Future<void> requestPasswordReset(String email) async {
+    throw ApiException('Tính năng gửi email cần kết nối máy chủ BookHub.');
+  }
+
+  @override
+  Future<void> resetPassword(String code, String newPassword) async {
+    throw ApiException('Tính năng đặt lại mật khẩu cần kết nối máy chủ BookHub.');
+  }
+
+  @override
   Future<AuthResult> login(String email, String password) async {
     await _delay();
     const String wrong = 'Email hoặc mật khẩu không đúng.';
@@ -268,7 +278,7 @@ class MockBookHubApi implements BookHubApi {
   Future<Uint8List> downloadPdf(String id, {void Function(int received, int total)? onProgress}) async {
     await _delay();
     final _MBook b = _visibleBook(id);
-    final Uint8List bytes = buildSamplePdf(b.title, b.totalPages);
+    final Uint8List bytes = b.pdfBytes ?? buildSamplePdf(b.title, b.totalPages);
     onProgress?.call(bytes.length, bytes.length);
     return bytes;
   }
@@ -416,7 +426,7 @@ class MockBookHubApi implements BookHubApi {
       throw ApiException('Vui lòng nhập tác giả.', statusCode: 400);
     }
     if (d.totalPages < 1) {
-      throw ApiException('Số trang phải là số nguyên từ 1 đến 5000.', statusCode: 400);
+      throw ApiException('Không đếm được số trang trong chế độ mô phỏng.', statusCode: 400);
     }
     if (!_categories.any((BookCategory c) => c.id == d.categoryId)) {
       throw ApiException('Thể loại không tồn tại.', statusCode: 400);
@@ -456,6 +466,7 @@ class MockBookHubApi implements BookHubApi {
       totalPages: draft.totalPages,
       createdAt: DateTime.now(),
     );
+    b.pdfBytes = draft.pdf!.bytes;
     _books.add(b);
     return _toBook(b);
   }
@@ -463,9 +474,12 @@ class MockBookHubApi implements BookHubApi {
   @override
   Future<Book> updateBook(String id, BookDraft draft) async {
     await _delay();
-    final _MUser u = _auth(<UserRole>[UserRole.publisher]);
-    final _MBook b = _ownBook(u, id);
+    final _MUser u = _auth(<UserRole>[UserRole.publisher, UserRole.admin]);
+    final _MBook b = u.role == UserRole.admin ? _findBook(id) : _ownBook(u, id);
     _validateDraft(draft);
+    if (draft.pdf case final UploadFile pdf) {
+      b.pdfBytes = pdf.bytes;
+    }
     b
       ..title = draft.title.trim()
       ..author = draft.author.trim()
@@ -812,6 +826,7 @@ class _MBook {
   String categoryId;
   final String publisherId;
   int totalPages;
+  Uint8List? pdfBytes;
   final DateTime createdAt;
   BookStatus status;
   String? rejectReason;

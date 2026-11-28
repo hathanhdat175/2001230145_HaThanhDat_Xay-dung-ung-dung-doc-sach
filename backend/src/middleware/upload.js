@@ -38,10 +38,22 @@ function fileFilter(_req, file, cb) {
   return cb(badRequest(`Trường file không hợp lệ: ${file.fieldname}`));
 }
 
-const bookUpload = multer({ storage, fileFilter, limits: { fileSize: config.maxUploadBytes } }).fields([
+// Busboy signals the limit as soon as this boundary is reached.
+const parseBookUpload = multer({ storage, fileFilter, limits: { fileSize: config.maxUploadBytes + 1 } }).fields([
   { name: 'pdf', maxCount: 1 },
   { name: 'cover', maxCount: 1 },
 ]);
+
+function bookUpload(req, res, next) {
+  parseBookUpload(req, res, (err) => {
+    if (err) return next(err);
+    const files = Object.values(req.files || {}).flat();
+    const oversized = files.find((file) => file.size > config.maxUploadBytes);
+    if (!oversized) return next();
+    for (const file of files) removeFile(relativePath(file));
+    return next(new multer.MulterError('LIMIT_FILE_SIZE', oversized.fieldname));
+  });
+}
 
 /** Đường dẫn lưu trong CSDL (tương đối, dạng uploads/pdf/ten-file.pdf). */
 function relativePath(file) {

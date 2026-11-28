@@ -15,6 +15,13 @@ class BookService {
   BookService(this._store);
 
   final AppStore _store;
+  Future<void> _progressQueue = Future<void>.value();
+
+  Future<T> _queueProgress<T>(Future<T> Function() operation) {
+    final Future<T> result = _progressQueue.then((_) => operation());
+    _progressQueue = result.then<void>((_) {}, onError: (Object _) {});
+    return result;
+  }
 
   Listenable get changes => _store;
 
@@ -217,9 +224,13 @@ class BookService {
 
   /// Tải file PDF về máy để đọc khi không có mạng.
   Future<void> download(Book book, {void Function(int received, int total)? onProgress}) async {
+    final AppUser? user = currentUser;
+    if (user == null) return;
     final Uint8List bytes = await _api.downloadPdf(book.id, onProgress: onProgress);
-    await _store.files.save(_uid, book.id, bytes);
-    await _store.cache.saveDownload(_uid, book);
+    if (!identical(currentUser, user)) return;
+    await _store.files.save(user.id, book.id, bytes);
+    await _store.cache.saveDownload(user.id, book);
+    if (!identical(currentUser, user)) return;
     _store.downloads[book.id] = DownloadedBook(book: book, savedAt: DateTime.now());
     _store.commit();
     // Ghi nhận lên SQL Server (bảng Downloads); file đã nằm trên máy nên lỗi ở bước này không chặn việc đọc offline.
@@ -231,8 +242,11 @@ class BookService {
   }
 
   Future<void> removeDownload(String bookId) async {
-    await _store.files.delete(_uid, bookId);
-    await _store.cache.removeDownload(_uid, bookId);
+    final AppUser? user = currentUser;
+    if (user == null) return;
+    await _store.files.delete(user.id, bookId);
+    await _store.cache.removeDownload(user.id, bookId);
+    if (!identical(currentUser, user)) return;
     _store.downloads.remove(bookId);
     _store.commit();
     try {
@@ -252,6 +266,8 @@ class BookService {
     }
     return _api.downloadPdf(book.id, onProgress: onProgress);
   }
+
+  Future<Uint8List> previewPdf(Book book) => _api.downloadPdf(book.id);
 
   // ----- Tiến độ đọc -----
 
@@ -273,45 +289,46 @@ class BookService {
   /// Lưu trang đang đọc: ghi vào SQLite trên máy trước, sau đó gửi lệnh MERGE
   /// lên bảng ReadingProgress. Mất mạng thì giữ bản cục bộ để đồng bộ sau.
   Future<void> saveProgress(String bookId, int page) async {
+    final AppUser? user = currentUser;
+    if (user == null) return;
     final Book? book = bookById(bookId);
     final ReadingRecord? r = _record(bookId);
     final ReadingRecord updated = ReadingRecord(bookId: bookId, page: page, updatedAt: DateTime.now(), book: book ?? r?.book);
     _store.history = <ReadingRecord>[updated, ..._store.history.where((ReadingRecord x) => x.bookId != bookId)];
     _store.commit();
 
-    await _store.cache.saveProgress(_uid, bookId, page, synced: false);
-    try {
-      await _api.saveProgress(bookId, page);
-      await _store.cache.markSynced(_uid, bookId);
-    } on ApiException catch (e) {
-      if (!e.isNetworkError) {
-        rethrow;
+    await _queueProgress(() async {
+      await _store.cache.saveProgress(user.id, bookId, page, synced: false);
+      if (!identical(currentUser, user)) return;
+      try {
+        await _api.saveProgress(bookId, page);
+        await _store.cache.markSynced(user.id, bookId);
+      } on ApiException catch (e) {
+        if (!e.isNetworkError) rethrow;
       }
-    }
+    });
   }
 
   /// Gửi các trang đọc đã lưu khi mất mạng lên máy chủ.
   Future<int> syncPendingProgress() async {
-    if (_uid.isEmpty) {
-      return 0;
-    }
-    int synced = 0;
-    for (final LocalProgress p in await _store.cache.progress(_uid)) {
-      if (p.synced) {
-        continue;
-      }
-      try {
-        await _api.saveProgress(p.bookId, p.page);
-        await _store.cache.markSynced(_uid, p.bookId);
-        synced++;
-      } on ApiException catch (e) {
-        if (e.isNetworkError) {
-          break;
+    final AppUser? user = currentUser;
+    if (user == null) return 0;
+    return _queueProgress(() async {
+      int synced = 0;
+      for (final LocalProgress p in await _store.cache.progress(user.id)) {
+        if (!identical(currentUser, user)) break;
+        if (p.synced) continue;
+        try {
+          await _api.saveProgress(p.bookId, p.page);
+          await _store.cache.markSynced(user.id, p.bookId);
+          synced++;
+        } on ApiException catch (e) {
+          if (e.statusCode != 404) break;
+          await _store.cache.markSynced(user.id, p.bookId);
         }
-        await _store.cache.markSynced(_uid, p.bookId); // sách đã bị gỡ: bỏ qua
       }
-    }
-    return synced;
+      return synced;
+    });
   }
 
   /// Tăng lượt xem khi mở đọc sách lần đầu.

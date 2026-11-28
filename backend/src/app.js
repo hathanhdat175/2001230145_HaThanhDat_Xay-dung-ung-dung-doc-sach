@@ -28,6 +28,11 @@ function createApp() {
 
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
+  app.use((req, _res, next) => {
+    // Express để body là undefined khi request không gửi JSON.
+    if (req.body === undefined) req.body = {};
+    next();
+  });
 
   // Ảnh bìa được phục vụ công khai; file PDF chỉ đọc qua /api/books/:id/file (cần đăng nhập).
   app.use('/uploads/cover', express.static(`${config.uploadDir}/cover`, { maxAge: '7d' }));
@@ -60,6 +65,9 @@ function createApp() {
     }
     if (err.type === 'entity.parse.failed') {
       return res.status(400).json({ message: 'Dữ liệu gửi lên không đúng định dạng JSON.' });
+    }
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ message: 'Dữ liệu gửi lên vượt quá giới hạn cho phép.' });
     }
     console.error(err);
     return res.status(500).json({ message: 'Lỗi máy chủ, vui lòng thử lại sau.' });

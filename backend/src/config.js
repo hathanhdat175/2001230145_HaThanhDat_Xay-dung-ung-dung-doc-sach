@@ -19,6 +19,12 @@ module.exports = {
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS || 12),
   loginMaxAttempts: Number(process.env.LOGIN_MAX_ATTEMPTS || 5),
   loginLockMinutes: Number(process.env.LOGIN_LOCK_MINUTES || 15),
+  passwordReset: {
+    demoEmail: (process.env.PASSWORD_RESET_DEMO_EMAIL || '').trim().toLowerCase(),
+    key: process.env.RESEND_API_KEY || '',
+    from: process.env.RESET_EMAIL_FROM || '',
+    secret: process.env.PASSWORD_RESET_SECRET || '',
+  },
   db: {
     driver: process.env.DB_DRIVER || (process.platform === 'win32' ? 'msnodesqlv8' : 'tedious'),
     server: process.env.DB_SERVER || 'localhost',
@@ -26,11 +32,11 @@ module.exports = {
     user: process.env.DB_USER || 'sa',
     password: process.env.DB_PASSWORD || '',
     database: process.env.DB_NAME || 'BookHubDB',
-    odbcDriver: process.env.DB_ODBC_DRIVER || 'ODBC Driver 17 for SQL Server',
+    odbcDriver: process.env.DB_ODBC_DRIVER || 'ODBC Driver 18 for SQL Server',
   },
   rootDir,
   uploadDir: path.resolve(rootDir, process.env.UPLOAD_DIR || 'uploads'),
-  maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 50) * 1024 * 1024,
+  maxUploadBytes: Number(process.env.MAX_UPLOAD_MB || 100) * 1024 * 1024,
   // Thông báo đẩy Firebase (tùy chọn): đường dẫn file khóa tài khoản dịch vụ, tương đối với thư mục backend.
   fcmServiceAccount: process.env.FCM_SERVICE_ACCOUNT || '',
 };

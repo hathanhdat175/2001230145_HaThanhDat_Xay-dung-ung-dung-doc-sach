@@ -8,7 +8,8 @@ const { badRequest, notFound, forbidden, parseId } = require('../utils/http-erro
 
 /** Chức năng của Publisher: đăng, sửa, xóa, theo dõi sách của mình. */
 const router = express.Router();
-router.use(authenticate, requireRole('Publisher'));
+router.use(authenticate);
+const publisherOnly = requireRole('Publisher');
 
 /** Gỡ các file vừa tải lên nếu yêu cầu bị từ chối giữa chừng. */
 function cleanupUploads(req) {
@@ -23,32 +24,30 @@ async function validateBookForm(body) {
   const author = String(body.author || '').trim();
   const description = String(body.description || '').trim();
   const categoryId = Number(body.categoryId);
-  const totalPages = Number(body.totalPages);
 
   if (!title) throw badRequest('Vui lòng nhập tên sách.');
   if (title.length > 200) throw badRequest('Tên sách tối đa 200 ký tự.');
   if (!author) throw badRequest('Vui lòng nhập tác giả.');
   if (author.length > 100) throw badRequest('Tên tác giả tối đa 100 ký tự.');
-  if (!Number.isInteger(totalPages) || totalPages < 1 || totalPages > 5000) {
-    throw badRequest('Số trang phải là số nguyên từ 1 đến 5000.');
-  }
   if (!Number.isInteger(categoryId)) throw badRequest('Vui lòng chọn thể loại.');
   const cat = await db.query('SELECT 1 FROM dbo.Categories WHERE CategoryId = @categoryId', { categoryId });
   if (!cat.recordset.length) throw badRequest('Thể loại không tồn tại.');
 
-  return { title, author, description, categoryId, totalPages };
+  return { title, author, description, categoryId };
 }
 
 async function loadOwnBook(req, id) {
   const r = await db.query(`SELECT ${BOOK_COLUMNS} ${BOOK_FROM} WHERE b.BookId = @id`, { id });
   const row = r.recordset[0];
   if (!row) throw notFound('Sách không tồn tại.');
-  if (Number(row.PublisherId) !== req.user.UserId) throw forbidden('Bạn chỉ được thao tác trên sách do mình đăng.');
+  if (req.user.Role !== 'Admin' && Number(row.PublisherId) !== req.user.UserId) {
+    throw forbidden('Bạn chỉ được thao tác trên sách do mình đăng.');
+  }
   return row;
 }
 
 /** GET /api/publisher/books?status= — sách của tôi. */
-router.get('/books', async (req, res) => {
+router.get('/books', publisherOnly, async (req, res) => {
   const status = req.query.status ? String(req.query.status) : null;
   const result = await db.query(
     `SELECT ${BOOK_COLUMNS} ${BOOK_FROM}
@@ -60,7 +59,7 @@ router.get('/books', async (req, res) => {
 });
 
 /** GET /api/publisher/stats — dashboard: số sách theo trạng thái và tổng lượt xem. */
-router.get('/stats', async (req, res) => {
+router.get('/stats', publisherOnly, async (req, res) => {
   const result = await db.query(
     `SELECT COUNT(*) AS Total,
             SUM(CASE WHEN Status = 'Approved' THEN 1 ELSE 0 END) AS Approved,
@@ -81,14 +80,14 @@ router.get('/stats', async (req, res) => {
 });
 
 /** POST /api/publisher/books (multipart: pdf, cover + các trường) — đăng sách, trạng thái Pending. */
-router.post('/books', bookUpload, async (req, res) => {
+router.post('/books', publisherOnly, bookUpload, async (req, res) => {
   const pdf = req.files?.pdf?.[0];
   const cover = req.files?.cover?.[0];
   try {
     if (!pdf) throw badRequest('Vui lòng chọn file PDF của sách.');
     const form = await validateBookForm(req.body);
     const realPages = await countPdfPages(pdf.path);
-    if (realPages === null) throw badRequest('File PDF bị lỗi hoặc không đọc được.');
+    if (realPages === null) throw badRequest('Không đếm được số trang. Hãy chọn PDF hợp lệ, không khóa mật khẩu.');
 
     const result = await db.query(
       `INSERT INTO dbo.Books (Title, Author, Description, CategoryId, PublisherId, PdfPath, CoverPath, TotalPages)
@@ -111,32 +110,30 @@ router.post('/books', bookUpload, async (req, res) => {
 });
 
 /**
- * PUT /api/publisher/books/:id (multipart) — sửa sách của mình.
+ * PUT /api/publisher/books/:id (multipart) — chủ sách hoặc Admin sửa sách.
  * Nội dung thay đổi nên sách quay về Pending để Admin duyệt lại.
  * Trường removeCover=true để bỏ ảnh bìa hiện tại.
  */
-router.put('/books/:id', bookUpload, async (req, res) => {
+router.put('/books/:id', requireRole('Publisher', 'Admin'), bookUpload, async (req, res) => {
   const pdf = req.files?.pdf?.[0];
   const cover = req.files?.cover?.[0];
+  let saved = false;
   try {
     const id = parseId(req.params.id);
     const old = await loadOwnBook(req, id);
     const form = await validateBookForm(req.body);
 
-    let totalPages = form.totalPages;
+    let totalPages = Number(old.TotalPages);
     if (pdf) {
       const realPages = await countPdfPages(pdf.path);
-      if (realPages === null) throw badRequest('File PDF bị lỗi hoặc không đọc được.');
+      if (realPages === null) throw badRequest('Không đếm được số trang. Hãy chọn PDF hợp lệ, không khóa mật khẩu.');
       totalPages = realPages;
-    } else {
-      // Giữ file cũ nên số trang cũng giữ theo file cũ.
-      totalPages = Number(old.TotalPages);
     }
     const removeCover = String(req.body.removeCover || '') === 'true';
     const coverPath = cover ? relativePath(cover) : removeCover ? null : old.CoverPath;
     const pdfPath = pdf ? relativePath(pdf) : old.PdfPath;
 
-    await db.query(
+    const updated = await db.query(
       `UPDATE dbo.Books
        SET Title = @title, Author = @author, Description = @description, CategoryId = @categoryId,
            TotalPages = @totalPages, PdfPath = @pdfPath, CoverPath = @coverPath,
@@ -150,18 +147,20 @@ router.put('/books/:id', bookUpload, async (req, res) => {
         coverPath: { type: db.sql.VarChar(255), value: coverPath },
       },
     );
+    if (!updated.rowsAffected[0]) throw notFound('Sách không tồn tại.');
+    saved = true;
     if (pdf) removeFile(old.PdfPath);
     if (old.CoverPath && old.CoverPath !== coverPath) removeFile(old.CoverPath);
 
     res.json(toBook(await loadOwnBook(req, id)));
   } catch (err) {
-    cleanupUploads(req);
+    if (!saved) cleanupUploads(req);
     throw err;
   }
 });
 
 /** DELETE /api/publisher/books/:id — xóa sách của mình (tiến độ, yêu thích xóa theo CASCADE). */
-router.delete('/books/:id', async (req, res) => {
+router.delete('/books/:id', publisherOnly, async (req, res) => {
   const id = parseId(req.params.id);
   const old = await loadOwnBook(req, id);
   await db.query('DELETE FROM dbo.Books WHERE BookId = @id', { id });

@@ -17,6 +17,7 @@ class AdminViewModel extends BaseViewModel {
   List<Book> booksByStatus(BookStatus status) => _admin.booksByStatus(status);
   int countByStatus(BookStatus status) => _admin.countByStatus(status);
   Future<void> approveBook(String bookId) => _admin.approveBook(bookId);
+  Future<Book> updateBook(String bookId, BookDraft draft) => _admin.updateBook(bookId, draft);
   Future<void> rejectBook(String bookId, String reason) => _admin.rejectBook(bookId, reason);
   Future<void> deleteBook(String bookId) => _admin.deleteBook(bookId);
 

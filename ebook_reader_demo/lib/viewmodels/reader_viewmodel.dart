@@ -186,6 +186,8 @@ class ReaderViewModel extends BaseViewModel {
   // ----- Đọc sách -----
 
   Future<Uint8List> openPdf(Book book) => _books.openPdf(book);
+
+  Future<Uint8List> previewPdf(Book book) => _books.previewPdf(book);
   int pageOf(String bookId) => _books.pageOf(bookId);
   Future<void> saveProgress(String bookId, int page) => _books.saveProgress(bookId, page);
   List<ReadingRecord> get history => _books.history;

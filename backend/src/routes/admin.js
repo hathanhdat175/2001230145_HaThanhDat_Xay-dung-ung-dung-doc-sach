@@ -144,7 +144,11 @@ router.get('/users', async (req, res) => {
 /** PATCH /api/admin/users/:id/lock { locked } — khóa / mở khóa (không áp dụng cho Admin). */
 router.patch('/users/:id/lock', async (req, res) => {
   const id = parseId(req.params.id);
-  const locked = req.body.locked === true || req.body.locked === 'true';
+  const value = req.body.locked;
+  if (![true, false, 'true', 'false'].includes(value)) {
+    throw badRequest('Trạng thái khóa tài khoản không hợp lệ.');
+  }
+  const locked = value === true || value === 'true';
   const r = await db.query('SELECT Role FROM dbo.Users WHERE UserId = @id', { id });
   if (!r.recordset.length) throw notFound('Người dùng không tồn tại.');
   if (r.recordset[0].Role === 'Admin') throw badRequest('Không thể khóa tài khoản quản trị viên.');

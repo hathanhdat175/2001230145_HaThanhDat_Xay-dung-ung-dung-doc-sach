@@ -6,7 +6,8 @@ import '../../models/models.dart';
 import '../../viewmodels/admin_viewmodel.dart';
 import '../../widgets/book_cover.dart';
 import '../../widgets/common.dart';
-import 'pdf_preview_screen.dart';
+import '../pdf_preview_screen.dart';
+import '../publisher/upload_book_screen.dart';
 
 /// Duyệt sách: Admin chấp nhận, từ chối (kèm lý do) hoặc xóa sách.
 class ApprovalScreen extends StatelessWidget {
@@ -168,15 +169,24 @@ class _ApprovalList extends StatelessWidget {
                       ],
                     ],
                   ),
-                  if (status != BookStatus.approved)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
+                  Wrap(
+                    children: [
+                      TextButton.icon(
                         onPressed: () => _preview(context, book),
                         icon: const Icon(Icons.chrome_reader_mode_outlined, size: 18),
-                        label: const Text('Xem nội dung trước khi duyệt'),
+                        label: const Text('Xem PDF'),
                       ),
-                    ),
+                      TextButton.icon(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => UploadBookScreen.review(book: book),
+                          ),
+                        ),
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        label: const Text('Chỉnh sửa'),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             );

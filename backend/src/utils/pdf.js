@@ -5,8 +5,9 @@ const { PDFDocument } = require('pdf-lib');
 async function countPdfPages(fullPath) {
   try {
     const bytes = await fs.promises.readFile(fullPath);
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false });
-    return doc.getPageCount();
+    const doc = await PDFDocument.load(bytes, { updateMetadata: false });
+    const pages = doc.getPageCount();
+    return pages > 0 ? pages : null;
   } catch {
     return null;
   }

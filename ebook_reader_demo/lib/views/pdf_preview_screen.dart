@@ -4,17 +4,26 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 
-import '../../models/models.dart';
-import '../../services/api/bookhub_api.dart';
-import '../../viewmodels/reader_viewmodel.dart';
-import '../../widgets/common.dart';
+import '../models/models.dart';
+import '../services/api/bookhub_api.dart';
+import '../viewmodels/reader_viewmodel.dart';
+import '../widgets/common.dart';
 
-/// Admin xem nội dung file PDF của sách (kể cả sách đang chờ duyệt) trước khi duyệt.
-/// Màn hình này không ghi tiến độ đọc.
+/// Xem PDF gốc của sách trên máy chủ hoặc bản vừa chọn trong form.
 class PdfPreviewScreen extends StatefulWidget {
-  const PdfPreviewScreen({super.key, required this.book});
+  const PdfPreviewScreen({super.key, required Book book})
+      : book = book,
+        title = null,
+        bytes = null;
 
-  final Book book;
+  const PdfPreviewScreen.local({super.key, required String title, required Uint8List bytes})
+      : book = null,
+        title = title,
+        bytes = bytes;
+
+  final Book? book;
+  final String? title;
+  final Uint8List? bytes;
 
   @override
   State<PdfPreviewScreen> createState() => _PdfPreviewScreenState();
@@ -23,23 +32,30 @@ class PdfPreviewScreen extends StatefulWidget {
 class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
   late Future<Uint8List> _pdf;
   int _page = 1;
+  int _totalPages = 0;
+
+  Future<Uint8List> _load() {
+    final bytes = widget.bytes;
+    if (bytes != null) return Future<Uint8List>.value(bytes);
+    return context.read<ReaderViewModel>().previewPdf(widget.book!);
+  }
 
   @override
   void initState() {
     super.initState();
-    _pdf = context.read<ReaderViewModel>().openPdf(widget.book);
+    _pdf = _load();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: buildAppBar(
-        widget.book.title,
+        widget.title ?? widget.book!.title,
         actions: <Widget>[
           Center(
             child: Padding(
               padding: const EdgeInsets.only(right: 16),
-              child: Text('Trang $_page / ${widget.book.totalPages}'),
+              child: Text(_totalPages > 0 ? 'Trang $_page / $_totalPages' : ''),
             ),
           ),
         ],
@@ -52,7 +68,7 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
             return ErrorState(
               message: e is ApiException ? e.message : 'Không mở được file PDF: $e',
               onRetry: () => setState(() {
-                _pdf = context.read<ReaderViewModel>().openPdf(widget.book);
+                _pdf = _load();
               }),
             );
           }
@@ -62,7 +78,9 @@ class _PdfPreviewScreenState extends State<PdfPreviewScreen> {
           }
           return SfPdfViewer.memory(
             data,
-            canShowPaginationDialog: false,
+            onDocumentLoaded: (details) {
+              setState(() => _totalPages = details.document.pages.count);
+            },
             onPageChanged: (PdfPageChangedDetails details) {
               setState(() {
                 _page = details.newPageNumber;

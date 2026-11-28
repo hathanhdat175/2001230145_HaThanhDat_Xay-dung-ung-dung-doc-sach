@@ -2,6 +2,9 @@
 .claude/
 _ketqua_kiemthu/
 _sao_luu_truoc_*/
+/BaoCao_BookHub/
+/anh_demo/
+/ebook_reader_demo/test/
 
 # Bi mat - khong dua len GitHub
 .env

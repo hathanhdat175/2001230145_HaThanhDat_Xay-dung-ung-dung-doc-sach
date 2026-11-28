@@ -5,6 +5,7 @@ import '../../app_theme.dart';
 import '../../models/models.dart';
 import '../../viewmodels/publisher_viewmodel.dart';
 import '../../widgets/common.dart';
+import '../pdf_preview_screen.dart';
 import 'upload_book_screen.dart';
 
 /// Sách của tôi: theo dõi trạng thái duyệt, sửa và xóa sách do mình đăng.
@@ -102,6 +103,9 @@ class _MyBookList extends StatelessWidget {
 
             return BookRow(
               book: book,
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(builder: (_) => PdfPreviewScreen(book: book)),
+              ),
               subtitle: '${vm.categoryName(book.categoryId)} · ${book.totalPages} trang',
               extra: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -126,7 +130,11 @@ class _MyBookList extends StatelessWidget {
               trailing: PopupMenuButton<String>(
                 tooltip: 'Tùy chọn',
                 onSelected: (String action) {
-                  if (action == 'edit') {
+                  if (action == 'preview') {
+                    Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(builder: (_) => PdfPreviewScreen(book: book)),
+                    );
+                  } else if (action == 'edit') {
                     _edit(context, book);
                   } else if (action == 'delete') {
                     _delete(context, book);
@@ -134,6 +142,14 @@ class _MyBookList extends StatelessWidget {
                 },
                 itemBuilder: (BuildContext context) {
                   return const <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'preview',
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.picture_as_pdf_outlined),
+                        title: Text('Xem PDF'),
+                      ),
+                    ),
                     PopupMenuItem<String>(
                       value: 'edit',
                       child: ListTile(

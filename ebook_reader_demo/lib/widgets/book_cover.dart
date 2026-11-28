@@ -90,14 +90,26 @@ class BookCover extends StatelessWidget {
                 ),
                 // Vòng tròn trang trí
                 Positioned(
-                  right: -w * 0.25,
-                  top: -w * 0.25,
+                  right: -w * 0.23,
+                  bottom: -w * 0.29,
                   child: Container(
-                    width: w * 0.7,
-                    height: w * 0.7,
+                    width: w * 1.08,
+                    height: w * 1.08,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.white.withAlpha(20),
+                      border: Border.all(color: Colors.white.withAlpha(45), width: w * 0.08),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -w * 0.08,
+                  bottom: -w * 0.14,
+                  child: Container(
+                    width: w * 0.76,
+                    height: w * 0.76,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white.withAlpha(37)),
                     ),
                   ),
                 ),
@@ -115,7 +127,8 @@ class BookCover extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: Colors.white,
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                             fontSize: w * 0.125,
                             height: 1.15,
                           ),

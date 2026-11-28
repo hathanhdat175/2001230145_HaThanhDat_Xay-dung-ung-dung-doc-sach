@@ -7,6 +7,7 @@ import '../../viewmodels/auth_viewmodel.dart';
 import '../../widgets/common.dart';
 import '../../widgets/password_field.dart';
 import '../role_home.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 /// Mật khẩu của các tài khoản demo (đạt chính sách mật khẩu: chữ hoa, chữ thường, số, ký tự đặc biệt).
@@ -125,7 +126,19 @@ class _LoginScreenState extends State<LoginScreen> {
                     return null;
                   },
                 ),
-                const SizedBox(height: 22),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: context.watch<AuthViewModel>().busy
+                        ? null
+                        : () => Navigator.of(context).push<void>(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ForgotPasswordScreen(initialEmail: _emailCtrl.text.trim()),
+                              ),
+                            ),
+                    child: const Text('Quên mật khẩu?'),
+                  ),
+                ),
                 SizedBox(
                   height: 52,
                   child: FilledButton(

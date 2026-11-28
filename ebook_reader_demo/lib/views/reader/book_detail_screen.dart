@@ -83,40 +83,33 @@ class BookDetailScreen extends StatelessWidget {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
             children: <Widget>[
-              Center(
-                child: Container(
-                  width: 170,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(14),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: Colors.black.withAlpha(46),
-                        blurRadius: 22,
-                        offset: const Offset(0, 12),
+              AppCard(
+                color: AppColors.primarySoft,
+                child: Row(
+                  children: <Widget>[
+                    SizedBox(width: 104, child: BookCover(book: book, radius: 8)),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            book.categoryName.isEmpty ? vm.categoryName(book.categoryId) : book.categoryName,
+                            style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(book.title, style: const TextStyle(fontSize: 22, height: 1.12,
+                              fontWeight: FontWeight.w800, color: AppColors.ink)),
+                          const SizedBox(height: 8),
+                          Text(book.author, style: const TextStyle(fontSize: 14, color: AppColors.muted)),
+                          if (page > 0) ...<Widget>[
+                            const SizedBox(height: 12),
+                            Text('Đang đọc · Trang $page', style: const TextStyle(color: AppColors.primary)),
+                          ],
+                        ],
                       ),
-                    ],
-                  ),
-                  child: BookCover(book: book, radius: 14),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                book.title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                book.author,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 15, color: AppColors.muted),
-              ),
-              const SizedBox(height: 12),
-              Center(
-                child: Pill(
-                  text: book.categoryName.isEmpty ? vm.categoryName(book.categoryId) : book.categoryName,
-                  color: AppColors.primary,
-                  icon: Icons.category_outlined,
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 20),

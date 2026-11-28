@@ -1,5 +1,6 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
 const config = require('../config');
 const db = require('../db');
 const { signToken, authenticate } = require('../middleware/auth');
@@ -29,6 +30,104 @@ const authLimiter = rateLimit({
   windowMs: 5 * 60 * 1000,
   max: 20,
   message: 'Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút.',
+});
+
+const resetRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  message: 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
+});
+const resetAudience = 'bookhub-password-reset';
+const invalidReset = 'Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.';
+const resetOptions = { audience: resetAudience, algorithms: ['HS256'] };
+const resetSecretIsValid = (secret) => Buffer.byteLength(secret) >= 32 && secret !== config.jwtSecret;
+
+router.post('/forgot-password', resetRequestLimiter, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!EMAIL_RE.test(email) || email.length > 100) throw badRequest('Email không hợp lệ.');
+  const { key, from, secret, demoEmail } = config.passwordReset;
+  if ((!demoEmail && (!key || !from)) || !resetSecretIsValid(secret)) {
+    throw new HttpError(503, 'Dịch vụ đặt lại mật khẩu chưa được cấu hình.');
+  }
+  if (demoEmail && email !== demoEmail) {
+    throw badRequest('Chế độ demo chỉ hỗ trợ email đã cấu hình.');
+  }
+
+  const result = await db.query(
+    'SELECT UserId, Email, TokenVersion FROM dbo.Users WHERE Email = @email AND IsLocked = 0',
+    { email },
+  );
+  const user = result.recordset[0];
+  res.status(202).json({
+    message: demoEmail
+      ? 'Chế độ demo: xem mã đặt lại trong terminal backend.'
+      : 'Nếu tài khoản đủ điều kiện, mã đặt lại sẽ được gửi qua email.',
+  });
+  if (!user) return;
+
+  const code = jwt.sign({ v: Number(user.TokenVersion) }, secret, {
+    subject: String(user.UserId),
+    audience: resetAudience,
+    algorithm: 'HS256',
+    expiresIn: '10m',
+  });
+  if (demoEmail) {
+    console.log(`[password-reset demo] ${user.Email}: ${code}`);
+    return;
+  }
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from,
+        to: [user.Email],
+        subject: 'Đặt lại mật khẩu BookHub',
+        text: `Sao chép mã bên dưới vào màn hình Quên mật khẩu của BookHub. Mã có hiệu lực 10 phút.\n\n${code}\n\nNếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này.`,
+      }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) console.error(`[password-reset] Resend HTTP ${response.status}`);
+    await response.body?.cancel();
+  } catch {
+    console.error('[password-reset] Không kết nối được dịch vụ gửi email.');
+  }
+});
+
+router.post('/reset-password', authLimiter, async (req, res) => {
+  const { secret } = config.passwordReset;
+  if (!resetSecretIsValid(secret)) {
+    throw new HttpError(503, 'Dịch vụ đặt lại mật khẩu chưa được cấu hình.');
+  }
+  const code = String(req.body?.code || '').trim();
+  const password = String(req.body?.newPassword || '');
+  if (!code || code.length > 1024) throw badRequest(invalidReset);
+
+  let claims;
+  try {
+    claims = jwt.verify(code, secret, resetOptions);
+  } catch {
+    throw badRequest(invalidReset);
+  }
+  const id = Number(claims.sub);
+  const version = claims.v;
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(version)) throw badRequest(invalidReset);
+  const result = await db.query(
+    'SELECT Email FROM dbo.Users WHERE UserId = @id AND TokenVersion = @version AND IsLocked = 0',
+    { id, version },
+  );
+  const user = result.recordset[0];
+  if (!user) throw badRequest(invalidReset);
+  assertStrongPassword(password, { email: user.Email });
+  const hash = await bcrypt.hash(password, config.bcryptRounds);
+  const updated = await db.query(
+    `UPDATE dbo.Users SET PasswordHash = @hash, PasswordChangedAt = SYSDATETIME(),
+       FailedLoginCount = 0, LockoutUntil = NULL, TokenVersion = TokenVersion + 1
+     WHERE UserId = @id AND TokenVersion = @version AND IsLocked = 0`,
+    { hash, id, version },
+  );
+  if (!updated.rowsAffected[0]) throw badRequest(invalidReset);
+  res.json({ message: 'Đã đặt lại mật khẩu. Vui lòng đăng nhập lại.' });
 });
 
 /** POST /api/auth/register — đăng ký Reader hoặc Publisher, trả về JWT. */
